@@ -1,0 +1,410 @@
+import { useEffect, useState } from 'react';
+import type { GameId, PublicRoomState, TombolaClaimType } from '../server/types';
+import { HeaderBar } from './components/HeaderBar';
+import { WarmupView } from './components/WarmupView';
+import { TombolaView } from './components/TombolaView';
+import { SlidesView } from './components/SlidesView';
+import { LikelyView } from './components/LikelyView';
+import { MoviesView } from './components/MoviesView';
+import { HuntView } from './components/HuntView';
+import { LeaderboardView } from './components/LeaderboardView';
+import { ReactionBar } from './components/ReactionBar';
+import { clearSession, getSocket, loadSession, saveSession } from './lib/socket';
+import { fireConfetti } from './lib/confetti';
+import { playSfx } from './lib/audio';
+
+const AVATARS = ['🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙'];
+const TABS: { id: GameId; label: string }[] = [
+  { id: 'warmup', label: '👋 Warm-Up' },
+  { id: 'slides', label: '🃏 Slides' },
+  { id: 'likely', label: '☁️ Most Likely' },
+  { id: 'movies', label: '🎬 Movies' },
+  { id: 'tombola', label: '🎱 Tombola' },
+  { id: 'hunt', label: '🔍 Hunt' },
+  { id: 'leaderboard', label: '🏆 Awards' },
+];
+
+interface ReactionItem {
+  id: string;
+  emoji: string;
+  left: string;
+}
+
+export function App() {
+  const [roomState, setRoomState] = useState<PublicRoomState | null>(null);
+  const [meId, setMeId] = useState<string>('');
+  const [name, setName] = useState('');
+  const [city, setCity] = useState('');
+  const [avatar, setAvatar] = useState('🥳');
+  const [joinCode, setJoinCode] = useState('');
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [audioOn, setAudioOn] = useState(true);
+  const [hostPanelOpen, setHostPanelOpen] = useState(true);
+  const [reactions, setReactions] = useState<ReactionItem[]>([]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? '' : prev)), 2600);
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = params.get('room');
+    if (codeParam) setJoinCode(codeParam.toUpperCase());
+
+    const socket = getSocket();
+
+    const onState = (next: PublicRoomState) => setRoomState(next);
+    const onBurst = (payload: { emoji: string; id: string }) => {
+      const left = `${15 + Math.random() * 70}%`;
+      setReactions((prev) => [...prev.slice(-18), { id: payload.id, emoji: payload.emoji, left }]);
+      setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== payload.id));
+      }, 2100);
+    };
+    const onConfetti = (payload?: { reason?: string }) => {
+      fireConfetti();
+      playSfx('win', audioOn);
+      if (payload?.reason) showToast(payload.reason);
+    };
+    const onSfx = (kind: 'draw' | 'win' | 'pop') => playSfx(kind, audioOn);
+
+    socket.on('room:state', onState);
+    socket.on('reaction:burst', onBurst);
+    socket.on('confetti', onConfetti);
+    socket.on('sfx', onSfx);
+
+    // Attempt seamless reconnect on reload
+    const saved = loadSession();
+    if (saved && (!codeParam || codeParam.toUpperCase() === saved.code)) {
+      socket.emit(
+        'room:join',
+        { code: saved.code, name: saved.name, city: saved.city, avatar: saved.avatar, token: saved.token },
+        (res: { ok: boolean; playerId?: string; token?: string }) => {
+          if (res?.ok && res.playerId) {
+            setMeId(res.playerId);
+          } else {
+            clearSession();
+          }
+        }
+      );
+    }
+
+    return () => {
+      socket.off('room:state', onState);
+      socket.off('reaction:burst', onBurst);
+      socket.off('confetti', onConfetti);
+      socket.off('sfx', onSfx);
+    };
+  }, [audioOn]);
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const socket = getSocket();
+    socket.emit(
+      'room:create',
+      { name: name || 'Host', city: city || 'Remote', avatar },
+      (res: { ok: boolean; code?: string; playerId?: string; token?: string }) => {
+        if (res.ok && res.code && res.playerId && res.token) {
+          setMeId(res.playerId);
+          saveSession({ code: res.code, playerId: res.playerId, token: res.token, name: name || 'Host', city: city || 'Remote', avatar });
+          window.history.replaceState({}, '', `?room=${res.code}`);
+          showToast(`Room ${res.code} created! Share the link with your team.`);
+        }
+      }
+    );
+  };
+
+  const handleJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!joinCode.trim()) {
+      setError('Enter the 6-character room code from your host.');
+      return;
+    }
+    const socket = getSocket();
+    socket.emit(
+      'room:join',
+      { code: joinCode, name: name || 'Guest', city: city || 'Remote', avatar },
+      (res: { ok: boolean; code?: string; playerId?: string; token?: string; error?: string }) => {
+        if (res.ok && res.code && res.playerId && res.token) {
+          setMeId(res.playerId);
+          saveSession({ code: res.code, playerId: res.playerId, token: res.token, name: name || 'Guest', city: city || 'Remote', avatar });
+          window.history.replaceState({}, '', `?room=${res.code}`);
+        } else {
+          setError(res.error || 'Could not join room.');
+        }
+      }
+    );
+  };
+
+  if (!roomState) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="w-full max-w-xl deco-frame rounded-3xl overflow-hidden bg-[#0e242c]/95 shadow-2xl">
+          <div className="relative h-44 sm:h-52">
+            <img
+              src="/images/nye_hero_banner.jpg"
+              alt="New Year's Eve Gala celebration"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0e242c] via-[#0e242c]/45 to-transparent" />
+            <div className="absolute inset-x-0 bottom-3 text-center px-4">
+              <div className="text-xs uppercase tracking-[0.26em] text-[#fae3a8] font-semibold">
+                ◆ Remote Office Gala · Max 10 Guests ◆
+              </div>
+              <h1 className="font-display gold-text text-3xl sm:text-4xl font-bold tracking-tight">
+                Cheers to 2027
+              </h1>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-7 space-y-5">
+            <p className="text-xs sm:text-sm text-[#d8cbb0] text-center">
+              Tombola, Slides Against Humanity, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid Treasure Hunt — live in every browser.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-xs uppercase tracking-wider font-semibold text-[#e7c275]">Your Name</span>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g., Priya S."
+                  className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-[#e7c275]/45 bg-[#08151d] text-[#fff6e0] focus:outline-none focus:border-[#fae3a8]"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs uppercase tracking-wider font-semibold text-[#e7c275]">City</span>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g., Bengaluru"
+                  className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-[#e7c275]/45 bg-[#08151d] text-[#fff6e0] focus:outline-none focus:border-[#fae3a8]"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-xs uppercase tracking-wider font-semibold text-[#e7c275]">Pick Avatar</span>
+              <div className="flex flex-wrap gap-2">
+                {AVATARS.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => setAvatar(a)}
+                    className={`text-xl w-10 h-10 rounded-xl border cursor-pointer transition ${
+                      avatar === a ? 'border-2 border-[#fae3a8] bg-[#e7c275]/20 scale-105' : 'border-[#e7c275]/30 bg-[#08151d]'
+                    }`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <div className="text-xs text-[#ffd6dc] bg-[#a82034]/35 border border-[#a82034] rounded-xl px-3 py-2">
+                {error}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#e7c275]/25">
+              <form onSubmit={handleCreate}>
+                <button
+                  type="submit"
+                  className="btn-gold w-full h-full py-3 rounded-xl text-sm font-extrabold uppercase tracking-wider cursor-pointer"
+                >
+                  ✦ Host Party Room
+                </button>
+              </form>
+
+              <form onSubmit={handleJoin} className="flex gap-2">
+                <input
+                  type="text"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="CODE"
+                  maxLength={6}
+                  className="w-28 text-center font-mono uppercase text-sm font-bold px-2 py-2.5 rounded-xl border border-[#e7c275]/45 bg-[#08151d] text-[#fae3a8] focus:outline-none focus:border-[#fae3a8]"
+                />
+                <button
+                  type="submit"
+                  className="btn-velvet flex-1 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+                >
+                  Join
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isHost = roomState.hostId === meId;
+  const socket = getSocket();
+
+  return (
+    <div className="max-w-6xl mx-auto p-3 sm:p-5 space-y-4">
+      <div className="fixed inset-x-0 bottom-16 h-60 pointer-events-none overflow-hidden z-50" aria-hidden="true">
+        {reactions.map((r) => (
+          <span
+            key={r.id}
+            style={{ left: r.left }}
+            className="reaction-burst absolute bottom-0 text-3xl"
+          >
+            {r.emoji}
+          </span>
+        ))}
+      </div>
+
+      <HeaderBar
+        state={roomState}
+        isHost={isHost}
+        hostPanelOpen={hostPanelOpen}
+        onToggleHostPanel={() => setHostPanelOpen((v) => !v)}
+        audioOn={audioOn}
+        onToggleAudio={() => setAudioOn((v) => !v)}
+        onTogglePause={() => socket.emit('room:pause')}
+        onToggleLock={() => socket.emit('room:lock')}
+        onCopyLink={() => {
+          const url = `${window.location.origin}?room=${roomState.code}`;
+          navigator.clipboard?.writeText(url).catch(() => {});
+          showToast(`Invite link copied! Room: ${roomState.code}`);
+        }}
+        onFireConfetti={() => socket.emit('confetti:fire')}
+      />
+
+      <nav aria-label="Game chapters" className="deco-frame rounded-xl bg-[#0e242c]/92 backdrop-blur px-2">
+        <div className="tab-scroller flex overflow-x-auto gap-1 whitespace-nowrap">
+          {TABS.map((t) => {
+            const active = roomState.activeGame === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={!isHost}
+                onClick={() => socket.emit('room:setGame', t.id)}
+                className={`relative flex-none px-3.5 py-3 text-xs uppercase tracking-[0.14em] font-bold transition ${
+                  active ? 'text-[#fae3a8]' : 'text-[#b9c6c4]'
+                } ${isHost ? 'cursor-pointer hover:text-[#fff6e0]' : 'cursor-default'}`}
+              >
+                {t.label}
+                {active && (
+                  <span className="absolute inset-x-2.5 bottom-0 h-[3px] rounded-full bg-[#e7c275]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Active Game View */}
+      <main>
+        {roomState.activeGame === 'warmup' && (
+          <WarmupView
+            state={roomState}
+            isHost={isHost}
+            meId={meId}
+            onMood={(i) => socket.emit('warmup:mood', i)}
+            onToggleReady={() => socket.emit('room:ready')}
+            onNextSpeaker={() => socket.emit('warmup:nextSpeaker')}
+            onNextPrompt={() => socket.emit('warmup:nextPrompt')}
+            onSelectGame={(g) => socket.emit('room:setGame', g)}
+          />
+        )}
+        {roomState.activeGame === 'tombola' && (
+          <TombolaView
+            state={roomState}
+            isHost={isHost}
+            onDraw={() => socket.emit('tombola:draw')}
+            onAuto={(enabled, intervalSec) => socket.emit('tombola:auto', { enabled, intervalSec })}
+            onReset={() => socket.emit('tombola:reset')}
+            onDaub={(num) => socket.emit('tombola:daub', num)}
+            onClaim={(type: TombolaClaimType) =>
+              socket.emit('tombola:claim', type, (res: { ok: boolean; message: string }) => {
+                showToast(res.message);
+                if (!res.ok) playSfx('pop', audioOn);
+              })
+            }
+          />
+        )}
+        {roomState.activeGame === 'slides' && (
+          <SlidesView
+            state={roomState}
+            isHost={isHost}
+            onSubmit={(text) =>
+              socket.emit('slides:submit', text, (res: { ok: boolean; error?: string }) => {
+                showToast(res.ok ? 'Answer locked in!' : res.error || 'Error');
+              })
+            }
+            onPhase={(ph) => socket.emit('slides:phase', ph)}
+            onVote={(id) =>
+              socket.emit('slides:vote', id, (res: { ok: boolean; error?: string }) => {
+                showToast(res.ok ? 'Vote counted!' : res.error || 'Vote rejected');
+              })
+            }
+            onMove={(idx) => socket.emit('slides:move', idx)}
+          />
+        )}
+        {roomState.activeGame === 'likely' && (
+          <LikelyView
+            state={roomState}
+            isHost={isHost}
+            onSubmit={(label) => socket.emit('likely:submit', label)}
+            onMove={(idx) => socket.emit('likely:move', idx)}
+            onAwardTop={() => socket.emit('likely:award')}
+          />
+        )}
+        {roomState.activeGame === 'movies' && (
+          <MoviesView
+            state={roomState}
+            isHost={isHost}
+            hostPanelOpen={hostPanelOpen}
+            onStage={(st) => socket.emit('movies:stage', st)}
+            onMove={(idx) => socket.emit('movies:move', idx)}
+            onGuess={(text) =>
+              socket.emit('movies:guess', text, (res: { correct: boolean; message: string }) => {
+                showToast(res.message);
+              })
+            }
+          />
+        )}
+        {roomState.activeGame === 'hunt' && (
+          <HuntView
+            state={roomState}
+            isHost={isHost}
+            onHint={(cid) => socket.emit('hunt:hint', cid)}
+            onSubmit={(clueId, value, photoDataUrl) =>
+              socket.emit('hunt:submit', { clueId, value, photoDataUrl }, (res: { message: string }) => {
+                showToast(res.message);
+              })
+            }
+            onReview={(entryId, decision) => socket.emit('hunt:review', { entryId, decision })}
+          />
+        )}
+        {roomState.activeGame === 'leaderboard' && (
+          <LeaderboardView
+            state={roomState}
+            isHost={isHost}
+            onAdjustScore={(playerId, delta) => socket.emit('room:adjustScore', { playerId, delta })}
+            onFireConfetti={() => socket.emit('confetti:fire')}
+          />
+        )}
+      </main>
+
+      <ReactionBar onReact={(emoji) => socket.emit('reaction:send', emoji)} />
+
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl border border-[#f5c451] bg-[#151b36] text-[#fde68a] text-xs font-bold shadow-2xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
