@@ -12,13 +12,13 @@ interface Props {
   onClaim: (type: TombolaClaimType) => void;
 }
 
-const CLAIM_BUTTONS: { type: TombolaClaimType; label: string }[] = [
-  { type: 'early5', label: 'Early 5' },
-  { type: 'top', label: 'Top Line' },
-  { type: 'mid', label: 'Middle Line' },
-  { type: 'bottom', label: 'Bottom Line' },
-  { type: 'corners', label: '4 Corners' },
-  { type: 'house', label: 'Full House' },
+const CLAIM_BUTTONS: { type: TombolaClaimType; label: string; pts: number }[] = [
+  { type: 'early5', label: 'Early 5', pts: 150 },
+  { type: 'top', label: 'Top Line', pts: 200 },
+  { type: 'mid', label: 'Middle Line', pts: 200 },
+  { type: 'bottom', label: 'Bottom Line', pts: 200 },
+  { type: 'corners', label: '4 Corners', pts: 180 },
+  { type: 'house', label: 'Full House', pts: 400 },
 ];
 
 export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, onClaim }: Props) {
@@ -29,15 +29,83 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
 
   useEffect(() => {
     const cur = state.tombola.currentNumber;
-    if (cur && cur !== lastSpoken.current) {
+    if (cur && !state.tombola.ended && cur !== lastSpoken.current) {
       lastSpoken.current = cur;
       speakNumber(cur, voiceOn);
     }
-  }, [state.tombola.currentNumber, voiceOn]);
+  }, [state.tombola.currentNumber, state.tombola.ended, voiceOn]);
 
   const calledSet = new Set(state.tombola.calledNumbers);
   const ticket = state.tombola.myTicket;
   const daubedSet = new Set(ticket?.daubed || []);
+  const ended = state.tombola.ended;
+  const houseWinner = state.tombola.claims.house;
+
+  const ScorecardPanel = (
+    <div className="ivory-card rounded-2xl p-4 space-y-3">
+      <div className="text-center border-b border-[#c99d4a]/50 pb-2">
+        <div className="text-[11px] uppercase tracking-[0.2em] text-[#8a5f1d] font-bold">
+          {ended ? '🏁 Round Complete' : 'Live Prize Board'}
+        </div>
+        <h3 className="font-display text-xl font-bold text-[#1a2226]">
+          {ended ? 'Final Tombola Scores' : 'Winning Metrics'}
+        </h3>
+      </div>
+
+      {/* Prize Metrics */}
+      <div className="space-y-1.5 text-xs">
+        {CLAIM_BUTTONS.map(({ type, label, pts }) => {
+          const rec = state.tombola.claims[type];
+          return (
+            <div
+              key={type}
+              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border ${
+                rec
+                  ? 'border-[#0f766e]/50 bg-[#0f766e]/10 text-[#0f5156]'
+                  : 'border-[#c99d4a]/40 bg-[#fffaf0]/60 text-[#5c4a2a]'
+              }`}
+            >
+              <span className="font-bold truncate">
+                {rec ? '✓ ' : ''}
+                {label}
+              </span>
+              <span className="text-right font-semibold truncate">
+                {rec ? `${rec.winnerName} (+${rec.points})` : `${pts} pts`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Round Score Breakdown (highlighted once Full House is achieved or any prize won) */}
+      {(ended || state.tombola.roundScores.some((s) => s.roundPoints > 0)) && (
+        <div className="pt-2 border-t border-[#c99d4a]/40 space-y-1.5">
+          <div className="text-[11px] uppercase tracking-[0.18em] font-bold text-[#8a5f1d]">
+            {ended ? 'Player Final Scores' : 'Round Leaders'}
+          </div>
+          {state.tombola.roundScores.map((s, idx) => (
+            <div
+              key={s.playerId}
+              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs ${
+                idx === 0 && s.roundPoints > 0
+                  ? 'bg-[#e7c275]/45 border border-[#b28331] font-bold'
+                  : 'bg-[#fffaf0]/70 border border-[#c99d4a]/30'
+              }`}
+            >
+              <span className="truncate text-[#1a2226]">
+                {idx === 0 && s.roundPoints > 0 ? '👑 ' : ''}
+                {s.avatar} {s.name}
+              </span>
+              <span className="font-mono text-right shrink-0">
+                <strong className="text-[#a82034]">+{s.roundPoints}</strong>
+                <span className="text-[#6f5a38] ml-1">({s.totalScore} tot)</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -63,13 +131,28 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
           </div>
         </div>
 
+        {/* Full House Completed Banner */}
+        {ended && houseWinner && (
+          <div className="rounded-2xl border-2 border-[#fae3a8] bg-gradient-to-r from-[#a82034] via-[#7c1d2b] to-[#a82034] p-4 text-center space-y-1 shadow-xl">
+            <div className="text-xs uppercase tracking-[0.24em] text-[#fae3a8] font-bold">
+              🏆 Round Complete · No More Calls Needed!
+            </div>
+            <div className="font-display text-2xl sm:text-3xl font-bold text-white">
+              Full House: {houseWinner.winnerName} (+{houseWinner.points} pts)!
+            </div>
+            <div className="text-xs text-[#fde68a]">
+              Finished in {state.tombola.calledNumbers.length} calls · Check the Final Tombola Scores on the side.
+            </div>
+          </div>
+        )}
+
         {/* Brass Roulette Spotlight */}
         <div className="flex flex-wrap items-center gap-3.5 p-4 rounded-2xl border border-[#e7c275]/55 bg-[#07161e]/90">
           <div
             aria-live="polite"
             className="font-display w-16 h-16 rounded-full border-4 border-[#e7c275] bg-gradient-to-b from-[#fff8e2] to-[#d9b260] flex items-center justify-center text-2xl font-bold tabular-nums text-[#1f1606] shadow-lg shrink-0"
           >
-            {state.tombola.currentNumber ?? '—'}
+            {ended ? '🏆' : state.tombola.currentNumber ?? '—'}
           </div>
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="font-display text-lg text-[#fae3a8]">{state.tombola.currentCallout}</div>
@@ -87,13 +170,21 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
               ))}
             </div>
           </div>
-          {isHost && (
+          {isHost && !ended && (
             <div className="flex flex-col gap-1.5">
-              <button type="button" onClick={onDraw} className="btn-gold text-xs font-extrabold uppercase tracking-wider px-4 py-2 rounded-full cursor-pointer">
+              <button
+                type="button"
+                onClick={onDraw}
+                className="btn-gold text-xs font-extrabold uppercase tracking-wider px-4 py-2 rounded-full cursor-pointer"
+              >
                 Draw Ball
               </button>
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => onAuto(!state.tombola.autoCall, intervalSec)} className="btn-velvet text-xs px-2.5 py-1 rounded-full cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => onAuto(!state.tombola.autoCall, intervalSec)}
+                  className="btn-velvet text-xs px-2.5 py-1 rounded-full cursor-pointer"
+                >
                   {state.tombola.autoCall ? 'Stop' : 'Auto'}
                 </button>
                 <select
@@ -109,6 +200,15 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
               </div>
             </div>
           )}
+          {isHost && ended && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="btn-gold text-xs font-extrabold uppercase tracking-wider px-4 py-2 rounded-full cursor-pointer"
+            >
+              Play New Round
+            </button>
+          )}
         </div>
 
         {/* Vintage Cream Printed Housie Ticket */}
@@ -117,7 +217,7 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
             <div className="ticket-paper rounded-xl p-3 sm:p-4 min-w-[460px] space-y-2.5">
               <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.22em] font-bold text-[#7c5920] border-b border-dashed border-[#b28331] pb-1.5">
                 <span>✦ Gala Ticket · {state.code} ✦</span>
-                <span>Admit One · Happy 2027</span>
+                <span>{ended ? 'Round Closed · Thanks for Playing!' : 'Admit One · Happy 2027'}</span>
               </div>
               <div className="grid grid-cols-9 gap-1.5">
                 {ticket.grid.flatMap((row, r) =>
@@ -165,11 +265,13 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
                 <button
                   key={type}
                   type="button"
-                  disabled={Boolean(rec)}
+                  disabled={Boolean(rec) || ended}
                   onClick={() => onClaim(type)}
                   className={`text-xs font-bold px-3 py-1.5 rounded-full cursor-pointer disabled:cursor-default ${
                     rec
                       ? 'border border-[#34d399]/60 bg-[#34d399]/15 text-[#34d399]'
+                      : ended
+                      ? 'btn-velvet opacity-45'
                       : type === 'house'
                       ? 'btn-gold'
                       : 'btn-velvet'
@@ -192,32 +294,71 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
         )}
       </section>
 
-      <aside className="deco-frame rounded-2xl bg-[#0e242c]/94 p-4 sm:p-5 space-y-3 h-fit">
-        <div className="flex items-center justify-between border-b border-[#e7c275]/30 pb-2">
-          <h3 className="font-display text-xl text-[#fae3a8]">Calling Board</h3>
-          <span className="text-xs font-mono text-[#c6b793]">{state.tombola.calledNumbers.length} / 90</span>
-        </div>
-        <div className="grid grid-cols-10 gap-1">
-          {Array.from({ length: 90 }, (_, i) => {
-            const n = i + 1;
-            const latest = state.tombola.currentNumber === n;
-            const called = calledSet.has(n);
-            return (
-              <div
-                key={n}
-                className={`h-7 rounded text-xs font-semibold flex items-center justify-center tabular-nums ${
-                  latest
-                    ? 'bg-[#e7c275] text-[#1c1304] font-extrabold'
-                    : called
-                    ? 'bg-[#a82034]/85 text-[#fff6dc]'
-                    : 'bg-[#08151d]/75 text-[#8ea09d]'
-                }`}
-              >
-                {n}
+      {/* Right Sidebar: Final Scorecard + Calling Board */}
+      <aside className="space-y-4 h-fit">
+        {ended ? (
+          <>
+            {ScorecardPanel}
+            <div className="deco-frame rounded-2xl bg-[#0e242c]/94 p-4 space-y-2.5 opacity-80">
+              <div className="flex items-center justify-between border-b border-[#e7c275]/30 pb-1.5">
+                <h3 className="font-display text-lg text-[#fae3a8]">Calls Made</h3>
+                <span className="text-xs font-mono text-[#c6b793]">{state.tombola.calledNumbers.length} / 90</span>
               </div>
-            );
-          })}
-        </div>
+              <div className="grid grid-cols-10 gap-1">
+                {Array.from({ length: 90 }, (_, i) => {
+                  const n = i + 1;
+                  const latest = state.tombola.currentNumber === n;
+                  const called = calledSet.has(n);
+                  return (
+                    <div
+                      key={n}
+                      className={`h-6 rounded text-[11px] font-semibold flex items-center justify-center tabular-nums ${
+                        latest
+                          ? 'bg-[#e7c275] text-[#1c1304] font-extrabold'
+                          : called
+                          ? 'bg-[#a82034]/85 text-[#fff6dc]'
+                          : 'bg-[#08151d]/75 text-[#8ea09d]/60'
+                      }`}
+                    >
+                      {n}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="deco-frame rounded-2xl bg-[#0e242c]/94 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-[#e7c275]/30 pb-2">
+                <h3 className="font-display text-xl text-[#fae3a8]">Calling Board</h3>
+                <span className="text-xs font-mono text-[#c6b793]">{state.tombola.calledNumbers.length} / 90</span>
+              </div>
+              <div className="grid grid-cols-10 gap-1">
+                {Array.from({ length: 90 }, (_, i) => {
+                  const n = i + 1;
+                  const latest = state.tombola.currentNumber === n;
+                  const called = calledSet.has(n);
+                  return (
+                    <div
+                      key={n}
+                      className={`h-7 rounded text-xs font-semibold flex items-center justify-center tabular-nums ${
+                        latest
+                          ? 'bg-[#e7c275] text-[#1c1304] font-extrabold'
+                          : called
+                          ? 'bg-[#a82034]/85 text-[#fff6dc]'
+                          : 'bg-[#08151d]/75 text-[#8ea09d]'
+                      }`}
+                    >
+                      {n}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {ScorecardPanel}
+          </>
+        )}
       </aside>
     </div>
   );

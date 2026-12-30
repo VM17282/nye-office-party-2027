@@ -148,6 +148,8 @@ export interface PublicRoomState {
     claims: Record<TombolaClaimType, TombolaClaimRecord | null>;
     autoCall: boolean;
     autoIntervalSec: number;
+    ended: boolean;
+    roundScores: { playerId: string; name: string; avatar: string; roundPoints: number; totalScore: number }[];
     myTicket: TombolaTicket | null;
     lastEvent: string | null;
   };

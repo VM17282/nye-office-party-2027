@@ -396,7 +396,7 @@ export class RoomStore {
 
   // ---- Tombola ----
   drawTombolaNumber(room: RoomInternal): number | null {
-    if (room.tombolaCalled.length >= 90) {
+    if (room.tombolaClaims.house || room.tombolaCalled.length >= 90) {
       room.tombolaAutoCall = false;
       this.clearTimer(room.code);
       return null;
@@ -412,11 +412,17 @@ export class RoomStore {
 
   setTombolaAutoCall(room: RoomInternal, enabled: boolean, intervalSec: number, onTick: () => void) {
     room.tombolaIntervalSec = Math.max(3, Math.min(15, intervalSec || 5));
-    room.tombolaAutoCall = enabled && !room.paused && room.tombolaCalled.length < 90;
+    room.tombolaAutoCall =
+      enabled && !room.paused && !room.tombolaClaims.house && room.tombolaCalled.length < 90;
     this.clearTimer(room.code);
     if (room.tombolaAutoCall) {
       const timer = setInterval(() => {
-        if (room.paused || !room.tombolaAutoCall || room.tombolaCalled.length >= 90) {
+        if (
+          room.paused ||
+          !room.tombolaAutoCall ||
+          room.tombolaClaims.house ||
+          room.tombolaCalled.length >= 90
+        ) {
           this.clearTimer(room.code);
           room.tombolaAutoCall = false;
           onTick();
@@ -499,6 +505,15 @@ export class RoomStore {
     };
     player.score += cfg.points;
     player.stats.tombolaWins += 1;
+    if (type === 'house') {
+      room.tombolaAutoCall = false;
+      this.clearTimer(room.code);
+      room.tombolaLastEvent = `🏆 FULL HOUSE won by ${player.name} (+${cfg.points} pts)! Round complete — see final scores on the side!`;
+      return {
+        ok: true,
+        message: `🏆 FULL HOUSE! ${player.name} wins (+${cfg.points} pts)! Tombola round ended!`,
+      };
+    }
     room.tombolaLastEvent = `🎉 ${player.name} won ${cfg.label} (+${cfg.points} pts)!`;
     return { ok: true, message: `Verified! You won ${cfg.label} (+${cfg.points} pts)!` };
   }
@@ -972,19 +987,40 @@ export class RoomStore {
         micSpeakerId: room.micSpeakerId,
         micPrompt: MIC_PROMPTS[room.micPromptIdx],
       },
-      tombola: {
-        calledNumbers: room.tombolaCalled,
-        currentNumber: room.tombolaCalled.length ? room.tombolaCalled[room.tombolaCalled.length - 1] : null,
-        currentCallout: room.tombolaCalled.length
-          ? getTombolaCallout(room.tombolaCalled[room.tombolaCalled.length - 1])
-          : 'Waiting for the first 2027 draw!',
-        lastFive: room.tombolaCalled.slice(-5).reverse(),
-        claims: room.tombolaClaims,
-        autoCall: room.tombolaAutoCall,
-        autoIntervalSec: room.tombolaIntervalSec,
-        myTicket: room.tombolaTickets.get(viewerId) || null,
-        lastEvent: room.tombolaLastEvent,
-      },
+      tombola: (() => {
+        const ptsByPlayer = new Map<string, number>();
+        for (const rec of Object.values(room.tombolaClaims)) {
+          if (rec) {
+            ptsByPlayer.set(rec.winnerId, (ptsByPlayer.get(rec.winnerId) || 0) + rec.points);
+          }
+        }
+        const roundScores = playersSorted
+          .map((p) => ({
+            playerId: p.id,
+            name: p.name,
+            avatar: p.avatar,
+            roundPoints: ptsByPlayer.get(p.id) || 0,
+            totalScore: p.score,
+          }))
+          .sort((a, b) => b.roundPoints - a.roundPoints || b.totalScore - a.totalScore);
+        return {
+          calledNumbers: room.tombolaCalled,
+          currentNumber: room.tombolaCalled.length ? room.tombolaCalled[room.tombolaCalled.length - 1] : null,
+          currentCallout: room.tombolaClaims.house
+            ? `🏁 Round Complete! Full House won by ${room.tombolaClaims.house.winnerName}!`
+            : room.tombolaCalled.length
+            ? getTombolaCallout(room.tombolaCalled[room.tombolaCalled.length - 1])
+            : 'Waiting for the first 2027 draw!',
+          lastFive: room.tombolaCalled.slice(-5).reverse(),
+          claims: room.tombolaClaims,
+          autoCall: room.tombolaAutoCall,
+          autoIntervalSec: room.tombolaIntervalSec,
+          ended: Boolean(room.tombolaClaims.house),
+          roundScores,
+          myTicket: room.tombolaTickets.get(viewerId) || null,
+          lastEvent: room.tombolaLastEvent,
+        };
+      })(),
       slides: {
         slideIndex: room.sahIndex,
         totalSlides: SAH_SLIDES.length,
