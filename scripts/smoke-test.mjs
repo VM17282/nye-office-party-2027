@@ -101,10 +101,29 @@ async function run() {
   const hres = await emitAck(p2, 'hunt:submit', { clueId: 'hunt-3', value: "New Year's resolution" });
   if (!hres.ok || hres.status !== 'approved') throw new Error('Hunt riddle auto-verification failed');
 
+  // 8. Office Feud anti-spoiler + buzz + fuzzy guess + strike + award
+  host.emit('room:setGame', 'feud');
+  await waitFor((s) => s.activeGame === 'feud' && Boolean(s.feud.hostAnswers), () => hostState, 'host sees feud answers');
+  if (p1State.feud.hostAnswers) throw new Error('Anti-spoiler violation: player saw feud hostAnswers!');
+  if (p1State.feud.answers.some((a) => a.text !== '')) throw new Error('Anti-spoiler violation: unrevealed feud answer leaked!');
+  p1.emit('feud:buzz');
+  await waitFor((s) => Boolean(s.feud.lastBuzzer), () => hostState, 'feud buzzer synced');
+  const fHit = await emitAck(host, 'feud:guess', 'wifi');
+  if (!fHit.matched) throw new Error('Feud keyword match failed for wifi');
+  await waitFor((s) => s.feud.pot === 32, () => p1State, 'feud pot updated');
+  const fMiss = await emitAck(host, 'feud:guess', 'aliens abducted my toaster');
+  if (fMiss.matched) throw new Error('Feud non-matching answer should strike');
+  await waitFor((s) => s.feud.strikes === 1, () => p1State, 'feud strike synced');
+  host.emit('feud:award', 'A');
+  await waitFor((s) => s.feud.teamAScore === 32, () => p2State, 'feud pot awarded to Team Champagne');
+
+  // 9. Room sync heartbeat
+  p1.emit('room:sync');
+
   host.disconnect();
   p1.disconnect();
   p2.disconnect();
-  console.log(`✅ Smoke test PASSED across all 6 NYE 2027 games in room ${code}!`);
+  console.log(`✅ Smoke test PASSED across all 7 NYE 2027 games in room ${code}!`);
 }
 
 run().catch((err) => {

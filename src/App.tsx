@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameId, PublicRoomState, TombolaClaimType } from '../server/types';
 import { HeaderBar } from './components/HeaderBar';
 import { WarmupView } from './components/WarmupView';
@@ -6,17 +6,19 @@ import { TombolaView } from './components/TombolaView';
 import { SlidesView } from './components/SlidesView';
 import { LikelyView } from './components/LikelyView';
 import { MoviesView } from './components/MoviesView';
+import { FeudView } from './components/FeudView';
 import { HuntView } from './components/HuntView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { ReactionBar } from './components/ReactionBar';
 import { clearSession, getSocket, loadSession, saveSession } from './lib/socket';
 import { fireConfetti } from './lib/confetti';
-import { playSfx } from './lib/audio';
+import { playReactionSound, playSfx, type SfxKind } from './lib/audio';
 
 const AVATARS = ['🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙'];
 const TABS: { id: GameId; label: string }[] = [
   { id: 'warmup', label: '👋 Warm-Up' },
   { id: 'slides', label: '🃏 Slides' },
+  { id: 'feud', label: '🎯 Feud' },
   { id: 'likely', label: '☁️ Most Likely' },
   { id: 'movies', label: '🎬 Movies' },
   { id: 'tombola', label: '🎱 Tombola' },
@@ -32,6 +34,7 @@ interface ReactionItem {
 
 export function App() {
   const [roomState, setRoomState] = useState<PublicRoomState | null>(null);
+  const [connected, setConnected] = useState<boolean>(true);
   const [meId, setMeId] = useState<string>('');
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
@@ -42,6 +45,12 @@ export function App() {
   const [audioOn, setAudioOn] = useState(true);
   const [hostPanelOpen, setHostPanelOpen] = useState(true);
   const [reactions, setReactions] = useState<ReactionItem[]>([]);
+  const [strikeFlash, setStrikeFlash] = useState(false);
+
+  const audioOnRef = useRef(audioOn);
+  useEffect(() => {
+    audioOnRef.current = audioOn;
+  }, [audioOn]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -55,49 +64,104 @@ export function App() {
 
     const socket = getSocket();
 
-    const onState = (next: PublicRoomState) => setRoomState(next);
+    const rejoinSaved = () => {
+      const saved = loadSession();
+      if (saved && (!codeParam || codeParam.toUpperCase() === saved.code)) {
+        socket.emit(
+          'room:join',
+          {
+            code: saved.code,
+            name: saved.name,
+            city: saved.city,
+            avatar: saved.avatar,
+            token: saved.token,
+          },
+          (res: { ok: boolean; playerId?: string }) => {
+            if (res?.ok && res.playerId) {
+              setMeId(res.playerId);
+              socket.emit('room:sync');
+            } else {
+              clearSession();
+            }
+          }
+        );
+      }
+    };
+
+    const onConnect = () => {
+      setConnected(true);
+      rejoinSaved();
+    };
+    const onDisconnect = () => setConnected(false);
+    const onState = (next: PublicRoomState) => {
+      setRoomState(next);
+      setConnected(true);
+    };
     const onBurst = (payload: { emoji: string; id: string }) => {
-      const left = `${15 + Math.random() * 70}%`;
-      setReactions((prev) => [...prev.slice(-18), { id: payload.id, emoji: payload.emoji, left }]);
+      playReactionSound(payload.emoji, audioOnRef.current);
+      // Spawn 3 staggered center-screen reactions so nobody misses them regardless of scroll
+      const baseLeft = 36 + Math.random() * 28; // centered 36%–64%
+      const items: ReactionItem[] = [0, 1, 2].map((i) => ({
+        id: `${payload.id}-${i}`,
+        emoji: payload.emoji,
+        left: `${baseLeft + (i - 1) * 9}%`,
+      }));
+      setReactions((prev) => [...prev.slice(-18), ...items]);
       setTimeout(() => {
-        setReactions((prev) => prev.filter((r) => r.id !== payload.id));
-      }, 2100);
+        const ids = new Set(items.map((x) => x.id));
+        setReactions((prev) => prev.filter((r) => !ids.has(r.id)));
+      }, 2350);
     };
     const onConfetti = (payload?: { reason?: string }) => {
       fireConfetti();
-      playSfx('win', audioOn);
+      playSfx('win', audioOnRef.current);
       if (payload?.reason) showToast(payload.reason);
     };
-    const onSfx = (kind: 'draw' | 'win' | 'pop') => playSfx(kind, audioOn);
+    const onSfx = (kind: SfxKind) => playSfx(kind, audioOnRef.current);
+    const onStrikeFlash = () => {
+      setStrikeFlash(true);
+      setTimeout(() => setStrikeFlash(false), 1050);
+    };
 
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (!socket.connected) socket.connect();
+        else rejoinSaved();
+      }
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
     socket.on('room:state', onState);
     socket.on('reaction:burst', onBurst);
     socket.on('confetti', onConfetti);
     socket.on('sfx', onSfx);
+    socket.on('feud:strikeFlash', onStrikeFlash);
+    document.addEventListener('visibilitychange', onVisibility);
 
-    // Attempt seamless reconnect on reload
-    const saved = loadSession();
-    if (saved && (!codeParam || codeParam.toUpperCase() === saved.code)) {
-      socket.emit(
-        'room:join',
-        { code: saved.code, name: saved.name, city: saved.city, avatar: saved.avatar, token: saved.token },
-        (res: { ok: boolean; playerId?: string; token?: string }) => {
-          if (res?.ok && res.playerId) {
-            setMeId(res.playerId);
-          } else {
-            clearSession();
-          }
-        }
-      );
-    }
+    // Initial connection check / join
+    setConnected(socket.connected);
+    if (socket.connected) rejoinSaved();
+
+    // Gentle heartbeat resync every 12s while visible so nobody ever drifts stale
+    const syncTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && socket.connected && loadSession()) {
+        socket.emit('room:sync');
+      }
+    }, 12000);
 
     return () => {
+      clearInterval(syncTimer);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
       socket.off('room:state', onState);
       socket.off('reaction:burst', onBurst);
       socket.off('confetti', onConfetti);
       socket.off('sfx', onSfx);
+      socket.off('feud:strikeFlash', onStrikeFlash);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [audioOn]);
+  }, []);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,7 +227,7 @@ export function App() {
 
           <div className="p-6 sm:p-7 space-y-5">
             <p className="text-xs sm:text-sm text-[#d8cbb0] text-center">
-              Tombola, Slides Against Humanity, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid Treasure Hunt — live in every browser.
+              Tombola, Slides Against Humanity, NYE Office Feud, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid Treasure Hunt — live in every browser.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -247,31 +311,55 @@ export function App() {
   }
 
   const isHost = roomState.hostId === meId;
+  const showHostControls = isHost && hostPanelOpen;
   const socket = getSocket();
 
   return (
     <div className="max-w-6xl mx-auto p-3 sm:p-5 space-y-4">
-      <div className="fixed inset-x-0 bottom-16 h-60 pointer-events-none overflow-hidden z-50" aria-hidden="true">
+      {/* Center-screen floating reaction bursts (visible regardless of scroll!) */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-50" aria-hidden="true">
         {reactions.map((r) => (
           <span
             key={r.id}
-            style={{ left: r.left }}
-            className="reaction-burst absolute bottom-0 text-3xl"
+            style={{ left: r.left, top: '52%' }}
+            className="reaction-burst absolute text-5xl sm:text-6xl"
           >
             {r.emoji}
           </span>
         ))}
       </div>
 
+      {/* Office Feud Red X Strike Flash Overlay */}
+      {strikeFlash && (
+        <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-50" aria-hidden="true">
+          <div className="strike-flash w-44 h-44 sm:w-56 sm:h-56 rounded-3xl border-8 border-[#f43f5e] bg-[#a82034]/95 shadow-2xl flex items-center justify-center text-white font-extrabold text-8xl sm:text-9xl">
+            ✕
+          </div>
+        </div>
+      )}
+
       <HeaderBar
         state={roomState}
+        connected={connected}
         isHost={isHost}
         hostPanelOpen={hostPanelOpen}
-        onToggleHostPanel={() => setHostPanelOpen((v) => !v)}
+        onToggleHostPanel={() => {
+          setHostPanelOpen((v) => {
+            const next = !v;
+            showToast(next ? 'Host Mode ON — private controls & answers visible' : 'Stage Mode ON — clean view safe for screen-share');
+            return next;
+          });
+        }}
         audioOn={audioOn}
         onToggleAudio={() => setAudioOn((v) => !v)}
-        onTogglePause={() => socket.emit('room:pause')}
-        onToggleLock={() => socket.emit('room:lock')}
+        onTogglePause={() => {
+          socket.emit('room:pause');
+          showToast(roomState.paused ? 'Party resumed!' : 'Bio Break started for everyone!');
+        }}
+        onToggleLock={() => {
+          socket.emit('room:lock');
+          showToast(roomState.locked ? 'Room unlocked — new guests can join' : 'Room locked — no new joins');
+        }}
         onCopyLink={() => {
           const url = `${window.location.origin}?room=${roomState.code}`;
           navigator.clipboard?.writeText(url).catch(() => {});
@@ -309,7 +397,7 @@ export function App() {
         {roomState.activeGame === 'warmup' && (
           <WarmupView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             meId={meId}
             onMood={(i) => socket.emit('warmup:mood', i)}
             onToggleReady={() => socket.emit('room:ready')}
@@ -321,7 +409,7 @@ export function App() {
         {roomState.activeGame === 'tombola' && (
           <TombolaView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             onDraw={() => socket.emit('tombola:draw')}
             onAuto={(enabled, intervalSec) => socket.emit('tombola:auto', { enabled, intervalSec })}
             onReset={() => socket.emit('tombola:reset')}
@@ -337,7 +425,7 @@ export function App() {
         {roomState.activeGame === 'slides' && (
           <SlidesView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             onSubmit={(text) =>
               socket.emit('slides:submit', text, (res: { ok: boolean; error?: string }) => {
                 showToast(res.ok ? 'Answer locked in!' : res.error || 'Error');
@@ -352,10 +440,30 @@ export function App() {
             onMove={(idx) => socket.emit('slides:move', idx)}
           />
         )}
+        {roomState.activeGame === 'feud' && (
+          <FeudView
+            state={roomState}
+            showHostControls={showHostControls}
+            onReveal={(answerId) => socket.emit('feud:reveal', answerId)}
+            onGuess={(text) =>
+              socket.emit('feud:guess', text, (res: { matched: boolean; message: string }) => {
+                showToast(res.message);
+              })
+            }
+            onStrike={() => socket.emit('feud:strike')}
+            onClearStrikes={() => socket.emit('feud:clearStrikes')}
+            onActiveTeam={(team) => socket.emit('feud:activeTeam', team)}
+            onSwitchTeam={(pid) => socket.emit('feud:switchTeam', pid)}
+            onBuzz={() => socket.emit('feud:buzz')}
+            onAward={(team) => socket.emit('feud:award', team)}
+            onMove={(idx) => socket.emit('feud:move', idx)}
+            onReset={() => socket.emit('feud:reset')}
+          />
+        )}
         {roomState.activeGame === 'likely' && (
           <LikelyView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             onSubmit={(label) => socket.emit('likely:submit', label)}
             onMove={(idx) => socket.emit('likely:move', idx)}
             onAwardTop={() => socket.emit('likely:award')}
@@ -364,7 +472,7 @@ export function App() {
         {roomState.activeGame === 'movies' && (
           <MoviesView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             hostPanelOpen={hostPanelOpen}
             onStage={(st) => socket.emit('movies:stage', st)}
             onMove={(idx) => socket.emit('movies:move', idx)}
@@ -378,7 +486,7 @@ export function App() {
         {roomState.activeGame === 'hunt' && (
           <HuntView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             onHint={(cid) => socket.emit('hunt:hint', cid)}
             onSubmit={(clueId, value, photoDataUrl) =>
               socket.emit('hunt:submit', { clueId, value, photoDataUrl }, (res: { message: string }) => {
@@ -391,7 +499,7 @@ export function App() {
         {roomState.activeGame === 'leaderboard' && (
           <LeaderboardView
             state={roomState}
-            isHost={isHost}
+            isHost={showHostControls}
             onAdjustScore={(playerId, delta) => socket.emit('room:adjustScore', { playerId, delta })}
             onFireConfetti={() => socket.emit('confetti:fire')}
           />
@@ -401,7 +509,7 @@ export function App() {
       <ReactionBar onReact={(emoji) => socket.emit('reaction:send', emoji)} />
 
       {toast && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl border border-[#f5c451] bg-[#151b36] text-[#fde68a] text-xs font-bold shadow-2xl">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full border border-[#fae3a8] bg-[#0e242c] text-[#fae3a8] text-xs font-bold shadow-2xl">
           {toast}
         </div>
       )}

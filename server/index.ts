@@ -12,10 +12,21 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: true, credentials: true },
   maxHttpBufferSize: 2 * 1024 * 1024, // allow small Treasure Hunt photo previews
+  pingInterval: 15000,
+  pingTimeout: 30000,
 });
 
 const store = new RoomStore();
 const socketSessions = new Map<string, { roomCode: string; playerId: string }>();
+
+function attachSession(socketId: string, roomCode: string, playerId: string) {
+  for (const [sid, sess] of socketSessions.entries()) {
+    if (sid !== socketId && sess.roomCode === roomCode && sess.playerId === playerId) {
+      socketSessions.delete(sid);
+    }
+  }
+  socketSessions.set(socketId, { roomCode, playerId });
+}
 
 function broadcastRoom(roomCode: string) {
   const room = store.getRoom(roomCode);
@@ -35,7 +46,7 @@ io.on('connection', (socket) => {
       payload?.avatar || '🥳',
       socket.id
     );
-    socketSessions.set(socket.id, { roomCode: room.code, playerId: player.id });
+    attachSession(socket.id, room.code, player.id);
     socket.join(room.code);
     cb?.({ ok: true, code: room.code, playerId: player.id, token: player.token });
     broadcastRoom(room.code);
@@ -56,12 +67,20 @@ io.on('connection', (socket) => {
         cb?.({ ok: false, error: res.error || 'Could not join room.' });
         return;
       }
-      socketSessions.set(socket.id, { roomCode: res.room.code, playerId: res.player.id });
+      attachSession(socket.id, res.room.code, res.player.id);
       socket.join(res.room.code);
       cb?.({ ok: true, code: res.room.code, playerId: res.player.id, token: res.player.token });
       broadcastRoom(res.room.code);
     }
   );
+
+  socket.on('room:sync', () => {
+    const sess = socketSessions.get(socket.id);
+    if (!sess) return;
+    const room = store.getRoom(sess.roomCode);
+    if (!room) return;
+    socket.emit('room:state', store.toPublicState(room, sess.playerId));
+  });
 
   const withSession = (fn: (room: NonNullable<ReturnType<RoomStore['getRoom']>>, playerId: string, isHost: boolean) => void) => {
     const sess = socketSessions.get(socket.id);
@@ -267,6 +286,94 @@ io.on('connection', (socket) => {
       cb?.(res);
       broadcastRoom(room.code);
       if (res.correct) io.to(room.code).emit('sfx', 'win');
+    });
+  });
+
+  // Office Feud ("Survey Says!")
+  socket.on('feud:reveal', (answerId: number) => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      const revealed = store.feudRevealAnswer(room, Number(answerId));
+      broadcastRoom(room.code);
+      if (revealed) io.to(room.code).emit('sfx', 'ding');
+    });
+  });
+
+  socket.on('feud:guess', (text: string, cb) => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      const res = store.feudGuess(room, text);
+      cb?.(res);
+      broadcastRoom(room.code);
+      io.to(room.code).emit('sfx', res.matched ? 'ding' : 'strike');
+      if (!res.matched) io.to(room.code).emit('feud:strikeFlash');
+    });
+  });
+
+  socket.on('feud:strike', () => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudAddStrike(room);
+      broadcastRoom(room.code);
+      io.to(room.code).emit('sfx', 'strike');
+      io.to(room.code).emit('feud:strikeFlash');
+    });
+  });
+
+  socket.on('feud:clearStrikes', () => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudClearStrikes(room);
+      broadcastRoom(room.code);
+    });
+  });
+
+  socket.on('feud:activeTeam', (team: 'A' | 'B') => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudSetActiveTeam(room, team === 'B' ? 'B' : 'A');
+      broadcastRoom(room.code);
+    });
+  });
+
+  socket.on('feud:switchTeam', (playerId: string) => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudSwitchPlayerTeam(room, playerId);
+      broadcastRoom(room.code);
+    });
+  });
+
+  socket.on('feud:buzz', () => {
+    withSession((room, pid) => {
+      store.feudBuzz(room, pid);
+      broadcastRoom(room.code);
+      io.to(room.code).emit('sfx', 'buzz');
+    });
+  });
+
+  socket.on('feud:award', (team: 'A' | 'B') => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      const ok = store.feudAwardPot(room, team === 'B' ? 'B' : 'A');
+      broadcastRoom(room.code);
+      if (ok) io.to(room.code).emit('confetti', { reason: `${team === 'A' ? 'Team Champagne' : 'Team Confetti'} wins the round!` });
+    });
+  });
+
+  socket.on('feud:move', (index: number) => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudMoveQuestion(room, Number(index));
+      broadcastRoom(room.code);
+    });
+  });
+
+  socket.on('feud:reset', () => {
+    withSession((room, _pid, isHost) => {
+      if (!isHost) return;
+      store.feudResetQuestion(room);
+      broadcastRoom(room.code);
     });
   });
 

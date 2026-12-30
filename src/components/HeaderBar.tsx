@@ -4,6 +4,7 @@ import type { PublicRoomState } from '../../server/types';
 
 interface Props {
   state: PublicRoomState;
+  connected: boolean;
   isHost: boolean;
   hostPanelOpen: boolean;
   onToggleHostPanel: () => void;
@@ -30,6 +31,7 @@ function getCountdownParts() {
 
 export function HeaderBar({
   state,
+  connected,
   isHost,
   hostPanelOpen,
   onToggleHostPanel,
@@ -59,6 +61,16 @@ export function HeaderBar({
         <div className="absolute inset-0 bg-gradient-to-t from-[#08151d] via-[#08151d]/55 to-[#08151d]/25" />
 
         <div className="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-2">
+          <span
+            className={`text-xs font-bold px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 ${
+              connected
+                ? 'border-[#34d399]/60 bg-[#071f1d]/90 text-[#34d399]'
+                : 'border-[#f59e0b]/70 bg-[#2a1d06]/90 text-[#fde68a]'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${connected ? 'bg-[#34d399]' : 'bg-[#f59e0b] animate-pulse'}`} />
+            {connected ? 'Live' : 'Reconnecting…'}
+          </span>
           <button
             type="button"
             onClick={onCopyLink}
@@ -120,19 +132,32 @@ export function HeaderBar({
               <button
                 type="button"
                 onClick={onToggleHostPanel}
-                className={`text-xs font-bold px-3 py-1 rounded-full cursor-pointer ${
-                  hostPanelOpen ? 'btn-gold' : 'btn-velvet'
+                className={`text-xs font-bold px-3 py-1 rounded-full cursor-pointer transition ${
+                  hostPanelOpen ? 'btn-gold' : 'btn-velvet border-[#38bdf8] text-[#bae6fd]'
+                }`}
+                title="Switch between private Host Controls and clean share-safe Stage View"
+              >
+                {hostPanelOpen ? '🔒 Host Mode (Private)' : '📺 Stage Mode (Questions Only)'}
+              </button>
+              <button
+                type="button"
+                onClick={onTogglePause}
+                className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 cursor-pointer transition ${
+                  state.paused ? 'border border-[#34d399] bg-[#34d399]/20 text-[#34d399]' : 'btn-velvet'
                 }`}
               >
-                {hostPanelOpen ? 'Host Controls (Private)' : 'Stage View (Share-Safe)'}
+                {state.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3 text-[#fae3a8]" />}
+                {state.paused ? 'Resume Party' : 'Break'}
               </button>
-              <button type="button" onClick={onTogglePause} className="btn-velvet text-xs px-2.5 py-1 rounded-full flex items-center gap-1 cursor-pointer">
-                {state.paused ? <Play className="w-3 h-3 text-[#34d399]" /> : <Pause className="w-3 h-3 text-[#fae3a8]" />}
-                {state.paused ? 'Resume' : 'Break'}
-              </button>
-              <button type="button" onClick={onToggleLock} className="btn-velvet text-xs px-2.5 py-1 rounded-full flex items-center gap-1 cursor-pointer">
-                {state.locked ? <Lock className="w-3 h-3 text-[#f43f5e]" /> : <Unlock className="w-3 h-3" />}
-                {state.locked ? 'Locked' : 'Open'}
+              <button
+                type="button"
+                onClick={onToggleLock}
+                className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 cursor-pointer transition ${
+                  state.locked ? 'border border-[#f43f5e] bg-[#a82034]/40 text-[#ffd6dc]' : 'btn-velvet'
+                }`}
+              >
+                {state.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3 text-[#34d399]" />}
+                {state.locked ? 'Room Locked' : 'Room Open'}
               </button>
               <button type="button" onClick={onFireConfetti} className="btn-gold text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 cursor-pointer">
                 <Sparkles className="w-3 h-3" /> Fireworks
@@ -142,8 +167,18 @@ export function HeaderBar({
             <span className="text-[#d8cbb0]">Max {state.maxPlayers} guests · Keep beside Zoom/Meet or play on mobile</span>
           )}
         </div>
-        {state.paused && <span className="text-[#fde68a] font-bold">⏸ Bio Break Active</span>}
+        {isHost && (
+          <span className="text-[11px] text-[#c6b793]">
+            {hostPanelOpen ? 'Switch to Stage Mode before screen-sharing' : 'Safe to screen-share — host controls hidden'}
+          </span>
+        )}
       </div>
+
+      {state.paused && (
+        <div className="px-4 sm:px-6 py-3 bg-[#a82034]/90 border-t border-[#fae3a8]/50 text-center text-sm font-bold text-[#fff6dc]">
+          ⏸ Chai &amp; Bio Break — The host paused the party! Grab a drink and stretch.
+        </div>
+      )}
     </header>
   );
 }

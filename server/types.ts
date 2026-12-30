@@ -4,6 +4,7 @@ export type GameId =
   | 'slides'
   | 'likely'
   | 'movies'
+  | 'feud'
   | 'hunt'
   | 'leaderboard';
 
@@ -112,6 +113,19 @@ export interface HuntEntryPublic {
   submittedAt: number;
 }
 
+export interface FeudAnswerPublic {
+  id: number;
+  text: string;
+  points: number;
+  revealed: boolean;
+}
+
+export interface FeudQuestion {
+  id: string;
+  prompt: string;
+  answers: { id: number; text: string; points: number; keywords: string[] }[];
+}
+
 export interface PublicRoomState {
   code: string;
   hostId: string;
@@ -167,6 +181,25 @@ export interface PublicRoomState {
     myGuess: string | null;
     winners: { name: string; points: number }[];
     hostAnswer?: string; // private to host only
+  };
+  feud: {
+    index: number;
+    total: number;
+    prompt: string;
+    answers: FeudAnswerPublic[]; // unrevealed texts are blanked for non-hosts
+    pot: number;
+    strikes: number; // 0..3
+    activeTeam: 'A' | 'B';
+    teamAScore: number;
+    teamBScore: number;
+    teamAName: string;
+    teamBName: string;
+    teamAIds: string[];
+    teamBIds: string[];
+    awardedTo: 'A' | 'B' | null;
+    lastBuzzer: { playerName: string; team: 'A' | 'B'; at: number } | null;
+    lastEvent: string | null;
+    hostAnswers?: { id: number; text: string; points: number; revealed: boolean }[];
   };
   hunt: {
     clues: Omit<HuntClue, 'answers'>[];

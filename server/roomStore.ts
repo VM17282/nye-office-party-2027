@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   AVATAR_POOL,
+  FEUD_QUESTIONS,
   HUNT_CLUES,
   LIKELY_PROMPTS,
   MIC_PROMPTS,
@@ -71,6 +72,17 @@ interface RoomInternal {
   movieIndex: number;
   movieStage: 1 | 2 | 3;
   movieGuesses: Map<string, Map<string, InternalMovieGuess>>; // movieId -> playerId -> guess
+  // Office Feud
+  feudIndex: number;
+  feudRevealed: Map<string, Set<number>>; // questionId -> revealed answer ids
+  feudStrikes: number;
+  feudActiveTeam: 'A' | 'B';
+  feudTeamAScore: number;
+  feudTeamBScore: number;
+  feudTeams: Map<string, 'A' | 'B'>; // playerId -> team
+  feudAwardedByQ: Map<string, 'A' | 'B'>;
+  feudLastBuzzer: { playerName: string; team: 'A' | 'B'; at: number } | null;
+  feudLastEvent: string | null;
   // Treasure Hunt
   unlockedHints: Set<string>;
   huntEntries: HuntEntryPublic[];
@@ -233,6 +245,16 @@ export class RoomStore {
       movieIndex: 0,
       movieStage: 1,
       movieGuesses: new Map(),
+      feudIndex: 0,
+      feudRevealed: new Map(),
+      feudStrikes: 0,
+      feudActiveTeam: 'A',
+      feudTeamAScore: 0,
+      feudTeamBScore: 0,
+      feudTeams: new Map([[hostId, 'A']]),
+      feudAwardedByQ: new Map(),
+      feudLastBuzzer: null,
+      feudLastEvent: 'Face-Off! Buzz in or flip answers to start the Feud.',
       unlockedHints: new Set(),
       huntEntries: [],
       huntAutoAwarded: new Set(),
@@ -290,6 +312,14 @@ export class RoomStore {
 
     room.players.set(id, player);
     room.tombolaTickets.set(id, generateValidTombolaTicket());
+    // Balance Team A (Champagne) vs Team B (Confetti)
+    let aCount = 0;
+    let bCount = 0;
+    for (const t of room.feudTeams.values()) {
+      if (t === 'A') aCount++;
+      else bCount++;
+    }
+    room.feudTeams.set(id, aCount <= bCount ? 'A' : 'B');
     return { room, player };
   }
 
@@ -630,6 +660,132 @@ export class RoomStore {
     return { correct: true, points, message: `Nailed it! +${points} pts locked in!` };
   }
 
+  // ---- Office Feud ("Survey Says!") ----
+  private getFeudRevealedSet(room: RoomInternal, qId: string): Set<number> {
+    let s = room.feudRevealed.get(qId);
+    if (!s) {
+      s = new Set();
+      room.feudRevealed.set(qId, s);
+    }
+    return s;
+  }
+
+  private getFeudPot(room: RoomInternal, qIdx: number): number {
+    const q = FEUD_QUESTIONS[qIdx];
+    const rev = room.feudRevealed.get(q.id);
+    if (!rev) return 0;
+    return q.answers.reduce((sum, a) => sum + (rev.has(a.id) ? a.points : 0), 0);
+  }
+
+  feudRevealAnswer(room: RoomInternal, answerId: number) {
+    const q = FEUD_QUESTIONS[room.feudIndex];
+    const ans = q.answers.find((a) => a.id === answerId);
+    if (!ans) return false;
+    const rev = this.getFeudRevealedSet(room, q.id);
+    const wasRevealed = rev.has(answerId);
+    if (wasRevealed) rev.delete(answerId);
+    else rev.add(answerId);
+    room.feudLastEvent = wasRevealed
+      ? `Hidden #${answerId}`
+      : `Survey says: "${ans.text}" (+${ans.points} pts)!`;
+    return !wasRevealed;
+  }
+
+  feudGuess(room: RoomInternal, text: string): { matched: boolean; message: string; answerId?: number } {
+    const q = FEUD_QUESTIONS[room.feudIndex];
+    const rev = this.getFeudRevealedSet(room, q.id);
+    const g = text.toLowerCase().trim();
+    if (!g) return { matched: false, message: 'Type an answer first!' };
+
+    for (const ans of q.answers) {
+      if (rev.has(ans.id)) continue;
+      const normAns = normalize(ans.text);
+      const normG = normalize(g);
+      const keywordHit = ans.keywords.some((kw) => g.includes(kw.toLowerCase()) || normalize(kw) === normG);
+      const textHit = normG.length >= 3 && (normAns.includes(normG) || fuzzyMatches(g, ans.text));
+      if (keywordHit || textHit) {
+        rev.add(ans.id);
+        room.feudLastEvent = `✓ "${ans.text}" — +${ans.points} pts in the pot!`;
+        return { matched: true, message: `Survey says: "${ans.text}" (+${ans.points} pts)!`, answerId: ans.id };
+      }
+    }
+    this.feudAddStrike(room);
+    return { matched: false, message: 'Not on the board! Strike X!' };
+  }
+
+  feudAddStrike(room: RoomInternal) {
+    room.feudStrikes = Math.min(3, room.feudStrikes + 1);
+    room.feudLastEvent = `❌ STRIKE ${room.feudStrikes}/3!`;
+    if (room.feudStrikes >= 3) {
+      room.feudLastEvent = '❌ THREE STRIKES! Other team can STEAL!';
+    }
+  }
+
+  feudClearStrikes(room: RoomInternal) {
+    room.feudStrikes = 0;
+    room.feudLastEvent = 'Strikes cleared!';
+  }
+
+  feudSetActiveTeam(room: RoomInternal, team: 'A' | 'B') {
+    room.feudActiveTeam = team;
+    room.feudLastEvent = `${team === 'A' ? 'Team Champagne' : 'Team Confetti'} has control of the board!`;
+  }
+
+  feudSwitchPlayerTeam(room: RoomInternal, playerId: string) {
+    const cur = room.feudTeams.get(playerId) || 'A';
+    room.feudTeams.set(playerId, cur === 'A' ? 'B' : 'A');
+  }
+
+  feudBuzz(room: RoomInternal, playerId: string) {
+    const p = room.players.get(playerId);
+    if (!p) return;
+    const team = room.feudTeams.get(playerId) || 'A';
+    room.feudLastBuzzer = { playerName: p.name, team, at: Date.now() };
+    room.feudActiveTeam = team;
+    room.feudLastEvent = `🔔 ${p.name} (${team === 'A' ? 'Champagne' : 'Confetti'}) buzzed in first!`;
+  }
+
+  feudAwardPot(room: RoomInternal, team: 'A' | 'B') {
+    const q = FEUD_QUESTIONS[room.feudIndex];
+    if (room.feudAwardedByQ.has(q.id)) {
+      room.feudLastEvent = 'This round’s pot was already awarded.';
+      return false;
+    }
+    const pot = this.getFeudPot(room, room.feudIndex);
+    if (pot <= 0) {
+      room.feudLastEvent = 'Flip at least one answer before awarding the pot!';
+      return false;
+    }
+    room.feudAwardedByQ.set(q.id, team);
+    if (team === 'A') room.feudTeamAScore += pot;
+    else room.feudTeamBScore += pot;
+    // Also add points to each player on the winning team for the Gala Grand Standings
+    for (const [pid, t] of room.feudTeams.entries()) {
+      if (t === team) {
+        const p = room.players.get(pid);
+        if (p) p.score += pot;
+      }
+    }
+    room.feudLastEvent = `🎉 ${team === 'A' ? 'Team Champagne' : 'Team Confetti'} won +${pot} pts!`;
+    return true;
+  }
+
+  feudMoveQuestion(room: RoomInternal, nextIndex: number) {
+    room.feudIndex = (nextIndex + FEUD_QUESTIONS.length) % FEUD_QUESTIONS.length;
+    room.feudStrikes = 0;
+    room.feudLastBuzzer = null;
+    room.feudLastEvent = 'New survey on the board — Face-Off!';
+  }
+
+  feudResetQuestion(room: RoomInternal) {
+    const q = FEUD_QUESTIONS[room.feudIndex];
+    room.feudRevealed.delete(q.id);
+    room.feudAwardedByQ.delete(q.id);
+    room.feudStrikes = 0;
+    room.feudLastBuzzer = null;
+    room.feudLastEvent = 'Board reset!';
+  }
+
   // ---- Remote Treasure Hunt ----
   unlockHuntHint(room: RoomInternal, playerId: string, clueId: string) {
     const key = `hint:${playerId}:${clueId}`;
@@ -879,6 +1035,44 @@ export class RoomStore {
         winners,
         hostAnswer: isHost ? movie.answer : undefined,
       },
+      feud: (() => {
+        const q = FEUD_QUESTIONS[room.feudIndex];
+        const rev = room.feudRevealed.get(q.id) || new Set<number>();
+        const teamAIds: string[] = [];
+        const teamBIds: string[] = [];
+        for (const [pid, t] of room.feudTeams.entries()) {
+          if (room.players.has(pid)) {
+            if (t === 'A') teamAIds.push(pid);
+            else teamBIds.push(pid);
+          }
+        }
+        return {
+          index: room.feudIndex,
+          total: FEUD_QUESTIONS.length,
+          prompt: q.prompt,
+          answers: q.answers.map((a) => ({
+            id: a.id,
+            text: rev.has(a.id) ? a.text : '',
+            points: a.points,
+            revealed: rev.has(a.id),
+          })),
+          pot: this.getFeudPot(room, room.feudIndex),
+          strikes: room.feudStrikes,
+          activeTeam: room.feudActiveTeam,
+          teamAScore: room.feudTeamAScore,
+          teamBScore: room.feudTeamBScore,
+          teamAName: 'Team Champagne',
+          teamBName: 'Team Confetti',
+          teamAIds,
+          teamBIds,
+          awardedTo: room.feudAwardedByQ.get(q.id) || null,
+          lastBuzzer: room.feudLastBuzzer,
+          lastEvent: room.feudLastEvent,
+          hostAnswers: isHost
+            ? q.answers.map((a) => ({ id: a.id, text: a.text, points: a.points, revealed: rev.has(a.id) }))
+            : undefined,
+        };
+      })(),
       hunt: {
         clues: HUNT_CLUES.map(({ answers: _a, ...pub }) => pub),
         unlockedHints,

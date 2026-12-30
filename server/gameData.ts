@@ -1,4 +1,4 @@
-import type { HuntClue, LikelyPrompt, MoviePuzzle, SahSlidePrompt, TombolaClaimType } from './types.js';
+import type { FeudQuestion, HuntClue, LikelyPrompt, MoviePuzzle, SahSlidePrompt, TombolaClaimType } from './types.js';
 
 export const AVATAR_POOL = ['🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙', '🦄', '🐸'];
 
@@ -277,3 +277,78 @@ export const HUNT_CLUES: HuntClue[] = [
     answers: ['confetti', 'balloon', 'balloons', 'streamer', 'streamers', 'glitter'],
   },
 ];
+
+export const FEUD_QUESTIONS: FeudQuestion[] = [
+  {
+    id: 'feud-1',
+    prompt: 'We surveyed 100 remote workers: Name the #1 excuse for being late to the first call of January 2027.',
+    answers: [
+      { id: 1, text: 'Internet / Wi-Fi died', points: 32, keywords: ['wifi', 'internet', 'network', 'connection', 'net'] },
+      { id: 2, text: 'Laptop / Zoom forced an update', points: 24, keywords: ['update', 'zoom', 'teams', 'meet', 'laptop', 'restart'] },
+      { id: 3, text: 'Overslept / alarm failed', points: 19, keywords: ['sleep', 'overslept', 'alarm', 'woke', 'bed', 'tired'] },
+      { id: 4, text: 'Still making chai / coffee', points: 12, keywords: ['chai', 'coffee', 'tea', 'breakfast', 'mug'] },
+      { id: 5, text: 'Forgot today was a workday', points: 8, keywords: ['forgot', 'holiday', 'calendar', 'date', 'pto'] },
+      { id: 6, text: 'Stuck in a previous “quick” call', points: 5, keywords: ['previous', 'other call', 'sync', 'meeting', 'overran'] },
+    ],
+  },
+  {
+    id: 'feud-2',
+    prompt: 'Name a 2027 New Year’s resolution that almost EVERY office worker breaks by January 4th.',
+    answers: [
+      { id: 1, text: 'Go to the gym / wake up at 6 AM', points: 35, keywords: ['gym', 'workout', 'exercise', '6 am', 'wake', 'run', 'yoga'] },
+      { id: 2, text: 'Eat healthy / quit junk food', points: 23, keywords: ['diet', 'healthy', 'junk', 'sugar', 'pizza', 'biryani', 'zomato', 'swiggy', 'food'] },
+      { id: 3, text: 'Reach Inbox Zero / reply on time', points: 16, keywords: ['inbox', 'email', 'mail', 'reply', 'zero'] },
+      { id: 4, text: 'No Slack / work after 6 PM', points: 13, keywords: ['slack', 'late', 'work life', 'balance', 'logout', 'log off', 'after'] },
+      { id: 5, text: 'Save money / stop online shopping', points: 8, keywords: ['money', 'save', 'shop', 'amazon', 'spend', 'budget'] },
+      { id: 6, text: 'Read books instead of scrolling', points: 5, keywords: ['read', 'book', 'scroll', 'phone', 'reels', 'instagram'] },
+    ],
+  },
+  {
+    id: 'feud-3',
+    prompt: 'Name the most common phrase heard on a remote New Year’s office party video call.',
+    answers: [
+      { id: 1, text: '“You’re on mute!”', points: 34, keywords: ['mute', 'unmute', 'muted'] },
+      { id: 2, text: '“Am I audible? / Can you see my screen?”', points: 26, keywords: ['audible', 'hear', 'screen', 'share', 'visible'] },
+      { id: 3, text: '“You go ahead, no you go ahead”', points: 15, keywords: ['go ahead', 'sorry', 'first'] },
+      { id: 4, text: '“Happy New Year!!” (echoing twice)', points: 12, keywords: ['happy new year', 'echo', 'cheers'] },
+      { id: 5, text: '“Sorry my camera is acting up”', points: 8, keywords: ['camera', 'video', 'bandwidth'] },
+      { id: 6, text: '“Is this call being recorded?”', points: 5, keywords: ['record', 'recorded', 'recording'] },
+    ],
+  },
+  {
+    id: 'feud-4',
+    prompt: 'Name something sitting on a remote worker’s desk right now that does NOT belong in an office.',
+    answers: [
+      { id: 1, text: 'Snacks / leftover pizza / samosa plate', points: 31, keywords: ['snack', 'pizza', 'samosa', 'plate', 'chips', 'food', 'cake', 'biscuit'] },
+      { id: 2, text: 'Dirty dishes / 3 empty mugs', points: 24, keywords: ['mug', 'cup', 'dish', 'plate', 'bowl', 'spoon', 'glass'] },
+      { id: 3, text: 'Skincare / lip balm / comb', points: 16, keywords: ['lip', 'balm', 'cream', 'comb', 'mirror', 'skincare', 'lotion'] },
+      { id: 4, text: 'Random charger / tangled cables', points: 13, keywords: ['cable', 'charger', 'wire', 'earphone', 'cord'] },
+      { id: 5, text: 'Pet / plushie / laundry', points: 10, keywords: ['cat', 'dog', 'pet', 'laundry', 'clothes', 'sock', 'toy', 'pillow'] },
+      { id: 6, text: 'Unused planner / dusty dumbbell', points: 6, keywords: ['planner', 'dumbbell', 'diary', 'book', 'gym'] },
+    ],
+  },
+  {
+    id: 'feud-5',
+    prompt: 'Name something everyone accidentally forgets or gets wrong during the first week of January.',
+    answers: [
+      { id: 1, text: 'Writing 2026 instead of 2027', points: 42, keywords: ['2026', 'year', 'date', 'wrong year'] },
+      { id: 2, text: 'Passwords / OTP / laptop PIN', points: 22, keywords: ['password', 'pin', 'login', 'otp', 'locked'] },
+      { id: 3, text: 'Turning off the OOO auto-reply', points: 14, keywords: ['ooo', 'out of office', 'auto', 'vacation'] },
+      { id: 4, text: 'Where we left off on the project', points: 12, keywords: ['project', 'task', 'ticket', 'work', 'sprint', 'forgot'] },
+      { id: 5, text: 'What day of the week it is', points: 10, keywords: ['day', 'monday', 'tuesday', 'week'] },
+    ],
+  },
+  {
+    id: 'feud-6',
+    prompt: 'Name the #1 thing you would leave behind in 2026 if you could delete it from office life forever.',
+    answers: [
+      { id: 1, text: '“Quick 5-minute sync” meetings', points: 33, keywords: ['meeting', 'sync', 'call', 'standup', 'quick'] },
+      { id: 2, text: 'Reply-all email storms', points: 21, keywords: ['reply all', 'email', 'thread', 'cc'] },
+      { id: 3, text: '“Per my last email” / corporate jargon', points: 16, keywords: ['jargon', 'synergy', 'circle back', 'per my last', 'buzzword'] },
+      { id: 4, text: 'Friday evening deploys / requests', points: 14, keywords: ['friday', 'deploy', 'weekend', 'urgent', 'deadline'] },
+      { id: 5, text: 'Jira / spreadsheet housekeeping', points: 10, keywords: ['jira', 'ticket', 'excel', 'sheet', 'timesheet', 'tracker'] },
+      { id: 6, text: 'Broken printer / slow VPN', points: 6, keywords: ['vpn', 'printer', 'slow', 'lag', 'bug'] },
+    ],
+  },
+];
+

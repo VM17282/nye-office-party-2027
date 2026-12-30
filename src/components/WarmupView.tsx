@@ -183,6 +183,7 @@ export function WarmupView({
         <div className="space-y-2">
           {[
             { id: 'slides' as GameId, title: 'Slides Against Humanity', sub: '2027 Write-In · 1x / 2x / 3x' },
+            { id: 'feud' as GameId, title: 'NYE Office Feud', sub: 'Survey Says · Champagne vs Confetti' },
             { id: 'likely' as GameId, title: 'Who Is Most Likely To?', sub: 'Live Word Cloud' },
             { id: 'movies' as GameId, title: 'Cinema Quiz', sub: 'Vintage Screenprint Posters' },
             { id: 'tombola' as GameId, title: 'Bye-Bye 2026 Tombola', sub: '1–90 Housie · Ink-Stamp Ticket' },
