@@ -20,7 +20,7 @@ import type {
   TombolaTicket,
 } from './types.js';
 
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 30;
 
 interface InternalPlayer extends PlayerPublic {
   token: string;

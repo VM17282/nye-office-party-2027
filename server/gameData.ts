@@ -1,6 +1,10 @@
 import type { FeudQuestion, HuntClue, LikelyPrompt, MoviePuzzle, SahSlidePrompt, TombolaClaimType } from './types.js';
 
-export const AVATAR_POOL = ['🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙', '🦄', '🐸'];
+export const AVATAR_POOL = [
+  '🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙',
+  '🦄', '🐸', '🦁', '🐻', '🐰', '🐶', '🐱', '🐵', '🦩', '🦚',
+  '🐳', '🐬', '🐝', '🐞', '🦖', '🐲', '🚀', '⭐', '🍾', '🎆',
+];
 
 export const MIC_PROMPTS = [
   'Drop your 2027 office resolution that you will definitely break by January 4th!',

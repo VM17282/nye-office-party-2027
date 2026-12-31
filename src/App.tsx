@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { GameId, PublicRoomState, TombolaClaimType } from '../server/types';
 import { HeaderBar } from './components/HeaderBar';
 import { WarmupView } from './components/WarmupView';
@@ -12,9 +13,14 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { ReactionBar } from './components/ReactionBar';
 import { clearSession, getSocket, loadSession, saveSession } from './lib/socket';
 import { fireConfetti } from './lib/confetti';
-import { playReactionSound, playSfx, type SfxKind } from './lib/audio';
+import { playReactionSound, playSfx, preloadPartyAudio, type SfxKind } from './lib/audio';
 
-const AVATARS = ['🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙'];
+const AVATARS = [
+  '🥳', '🥂', '🦊', '🐼', '🐯', '🦉', '🐧', '🐨', '🦋', '🐙',
+  '🦄', '🐸', '🦁', '🐻', '🐰', '🐶', '🐱', '🐵', '🦩', '🦚',
+  '🐳', '🐬', '🐝', '🐞', '🦖', '🐲', '🚀', '⭐', '🍾', '🎆',
+];
+
 const TABS: { id: GameId; label: string }[] = [
   { id: 'warmup', label: '👋 Warm-Up' },
   { id: 'slides', label: '🃏 Slides' },
@@ -29,8 +35,20 @@ const TABS: { id: GameId; label: string }[] = [
 interface ReactionItem {
   id: string;
   emoji: string;
-  left: string;
+  dx: string;
+  dy: string;
+  rot: string;
+  delay: string;
+  isSparkle?: boolean;
 }
+
+const FOUNTAIN_ARCS = [
+  { dx: '-34vw', dy: '-58vh', rot: '-26deg', delay: '0s' },
+  { dx: '-17vw', dy: '-70vh', rot: '-14deg', delay: '0.07s' },
+  { dx: '0vw', dy: '-78vh', rot: '0deg', delay: '0.03s' },
+  { dx: '17vw', dy: '-70vh', rot: '14deg', delay: '0.09s' },
+  { dx: '34vw', dy: '-58vh', rot: '26deg', delay: '0.12s' },
+];
 
 export function App() {
   const [roomState, setRoomState] = useState<PublicRoomState | null>(null);
@@ -40,6 +58,7 @@ export function App() {
   const [city, setCity] = useState('');
   const [avatar, setAvatar] = useState('🥳');
   const [joinCode, setJoinCode] = useState('');
+  const [isHostLink, setIsHostLink] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [audioOn, setAudioOn] = useState(true);
@@ -58,9 +77,15 @@ export function App() {
   };
 
   useEffect(() => {
+    preloadPartyAudio();
+
     const params = new URLSearchParams(window.location.search);
     const codeParam = params.get('room');
     if (codeParam) setJoinCode(codeParam.toUpperCase());
+
+    // Host creation button is HIDDEN unless accessed with your secret ?host=2027 URL
+    const hostParam = params.get('host');
+    setIsHostLink(hostParam === '2027');
 
     const socket = getSocket();
 
@@ -99,18 +124,38 @@ export function App() {
     };
     const onBurst = (payload: { emoji: string; id: string }) => {
       playReactionSound(payload.emoji, audioOnRef.current);
-      // Spawn 3 staggered center-screen reactions so nobody misses them regardless of scroll
-      const baseLeft = 36 + Math.random() * 28; // centered 36%–64%
-      const items: ReactionItem[] = [0, 1, 2].map((i) => ({
-        id: `${payload.id}-${i}`,
-        emoji: payload.emoji,
-        left: `${baseLeft + (i - 1) * 9}%`,
-      }));
-      setReactions((prev) => [...prev.slice(-18), ...items]);
+
+      const newItems: ReactionItem[] = [];
+      FOUNTAIN_ARCS.forEach((arc, i) => {
+        newItems.push({
+          id: `${payload.id}-e-${i}`,
+          emoji: payload.emoji,
+          dx: arc.dx,
+          dy: arc.dy,
+          rot: arc.rot,
+          delay: arc.delay,
+        });
+      });
+      // Golden twinkling sparkles fanning out from bottom center
+      for (let s = 0; s < 8; s++) {
+        const spread = -38 + s * 11 + (Math.random() * 6 - 3);
+        const rise = -(42 + Math.random() * 34);
+        newItems.push({
+          id: `${payload.id}-sp-${s}`,
+          emoji: '',
+          dx: `${spread}vw`,
+          dy: `${rise}vh`,
+          rot: '0deg',
+          delay: `${Math.random() * 0.16}s`,
+          isSparkle: true,
+        });
+      }
+
+      setReactions((prev) => [...prev.slice(-36), ...newItems]);
       setTimeout(() => {
-        const ids = new Set(items.map((x) => x.id));
+        const ids = new Set(newItems.map((x) => x.id));
         setReactions((prev) => prev.filter((r) => !ids.has(r.id)));
-      }, 2350);
+      }, 2600);
     };
     const onConfetti = (payload?: { reason?: string }) => {
       fireConfetti();
@@ -139,16 +184,15 @@ export function App() {
     socket.on('feud:strikeFlash', onStrikeFlash);
     document.addEventListener('visibilitychange', onVisibility);
 
-    // Initial connection check / join
     setConnected(socket.connected);
     if (socket.connected) rejoinSaved();
 
-    // Gentle heartbeat resync every 12s while visible so nobody ever drifts stale
+    // Gentle 25s heartbeat resync (ultra-lightweight for 30 concurrent users)
     const syncTimer = setInterval(() => {
       if (document.visibilityState === 'visible' && socket.connected && loadSession()) {
         socket.emit('room:sync');
       }
-    }, 12000);
+    }, 25000);
 
     return () => {
       clearInterval(syncTimer);
@@ -174,8 +218,8 @@ export function App() {
         if (res.ok && res.code && res.playerId && res.token) {
           setMeId(res.playerId);
           saveSession({ code: res.code, playerId: res.playerId, token: res.token, name: name || 'Host', city: city || 'Remote', avatar });
-          window.history.replaceState({}, '', `?room=${res.code}`);
-          showToast(`Room ${res.code} created! Share the link with your team.`);
+          window.history.replaceState({}, '', `?room=${res.code}&host=2027`);
+          showToast(`Room ${res.code} created! Share the ?room=${res.code} link with your team.`);
         }
       }
     );
@@ -185,7 +229,7 @@ export function App() {
     e.preventDefault();
     setError('');
     if (!joinCode.trim()) {
-      setError('Enter the 6-character room code from your host.');
+      setError('Enter the 6-character room code shared by your host.');
       return;
     }
     const socket = getSocket();
@@ -217,7 +261,7 @@ export function App() {
             <div className="absolute inset-0 bg-gradient-to-t from-[#0e242c] via-[#0e242c]/45 to-transparent" />
             <div className="absolute inset-x-0 bottom-3 text-center px-4">
               <div className="text-xs uppercase tracking-[0.26em] text-[#fae3a8] font-semibold">
-                ◆ Remote Office Gala · Max 10 Guests ◆
+                ◆ Remote Office Gala · Up to 30 Guests ◆
               </div>
               <h1 className="font-display gold-text text-3xl sm:text-4xl font-bold tracking-tight">
                 Cheers to 2027
@@ -227,7 +271,7 @@ export function App() {
 
           <div className="p-6 sm:p-7 space-y-5">
             <p className="text-xs sm:text-sm text-[#d8cbb0] text-center">
-              Tombola, Slides Against Humanity, NYE Office Feud, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid Treasure Hunt — live in every browser.
+              Tombola, Slides Against Humanity, NYE Office Feud, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid — enter your name and room code to join!
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -255,13 +299,13 @@ export function App() {
 
             <div className="space-y-1.5">
               <span className="text-xs uppercase tracking-wider font-semibold text-[#e7c275]">Pick Avatar</span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
                 {AVATARS.map((a) => (
                   <button
                     key={a}
                     type="button"
                     onClick={() => setAvatar(a)}
-                    className={`text-xl w-10 h-10 rounded-xl border cursor-pointer transition ${
+                    className={`text-lg w-9 h-9 rounded-xl border cursor-pointer transition ${
                       avatar === a ? 'border-2 border-[#fae3a8] bg-[#e7c275]/20 scale-105' : 'border-[#e7c275]/30 bg-[#08151d]'
                     }`}
                   >
@@ -277,30 +321,32 @@ export function App() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#e7c275]/25">
-              <form onSubmit={handleCreate}>
-                <button
-                  type="submit"
-                  className="btn-gold w-full h-full py-3 rounded-xl text-sm font-extrabold uppercase tracking-wider cursor-pointer"
-                >
-                  ✦ Host Party Room
-                </button>
-              </form>
+            <div className={`grid grid-cols-1 gap-3 pt-2 border-t border-[#e7c275]/25 ${isHostLink ? 'sm:grid-cols-2' : ''}`}>
+              {isHostLink && (
+                <form onSubmit={handleCreate}>
+                  <button
+                    type="submit"
+                    className="btn-gold w-full h-full py-3 rounded-xl text-sm font-extrabold uppercase tracking-wider cursor-pointer"
+                  >
+                    ✦ Host Party Room
+                  </button>
+                </form>
+              )}
 
               <form onSubmit={handleJoin} className="flex gap-2">
                 <input
                   type="text"
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="CODE"
+                  placeholder="ROOM CODE"
                   maxLength={6}
-                  className="w-28 text-center font-mono uppercase text-sm font-bold px-2 py-2.5 rounded-xl border border-[#e7c275]/45 bg-[#08151d] text-[#fae3a8] focus:outline-none focus:border-[#fae3a8]"
+                  className="flex-1 min-w-[120px] text-center font-mono uppercase text-sm font-bold px-3 py-2.5 rounded-xl border border-[#e7c275]/45 bg-[#08151d] text-[#fae3a8] focus:outline-none focus:border-[#fae3a8]"
                 />
                 <button
                   type="submit"
-                  className="btn-velvet flex-1 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+                  className={`${isHostLink ? 'btn-velvet' : 'btn-gold'} px-6 py-2.5 rounded-xl text-sm font-extrabold uppercase tracking-wider cursor-pointer`}
                 >
-                  Join
+                  Join Party
                 </button>
               </form>
             </div>
@@ -315,18 +361,24 @@ export function App() {
   const socket = getSocket();
 
   return (
-    <div className="max-w-6xl mx-auto p-3 sm:p-5 space-y-4">
-      {/* Center-screen floating reaction bursts (visible regardless of scroll!) */}
+    <div className="max-w-7xl mx-auto p-3 sm:p-5 space-y-4">
+      {/* Bottom-center Sparkle Fountain Reaction Layer */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-50" aria-hidden="true">
-        {reactions.map((r) => (
-          <span
-            key={r.id}
-            style={{ left: r.left, top: '52%' }}
-            className="reaction-burst absolute text-5xl sm:text-6xl"
-          >
-            {r.emoji}
-          </span>
-        ))}
+        {reactions.map((r) => {
+          const style = {
+            '--dx': r.dx,
+            '--dy': r.dy,
+            '--rot': r.rot,
+            animationDelay: r.delay,
+          } as CSSProperties;
+          return r.isSparkle ? (
+            <span key={r.id} style={style} className="reaction-sparkle" />
+          ) : (
+            <span key={r.id} style={style} className="reaction-burst text-4xl sm:text-5xl">
+              {r.emoji}
+            </span>
+          );
+        })}
       </div>
 
       {/* Office Feud Red X Strike Flash Overlay */}
@@ -361,9 +413,10 @@ export function App() {
           showToast(roomState.locked ? 'Room unlocked — new guests can join' : 'Room locked — no new joins');
         }}
         onCopyLink={() => {
+          // Guests ALWAYS get the clean ?room=CODE link (never ?host=2027!)
           const url = `${window.location.origin}?room=${roomState.code}`;
           navigator.clipboard?.writeText(url).catch(() => {});
-          showToast(`Invite link copied! Room: ${roomState.code}`);
+          showToast(`Guest invite link copied! Room: ${roomState.code}`);
         }}
         onFireConfetti={() => socket.emit('confetti:fire')}
       />
