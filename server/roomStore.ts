@@ -926,49 +926,83 @@ export class RoomStore {
       const champ = playersSorted[0];
       awards.push({
         title: 'Supreme 2027 Party Legend',
+        playerId: champ.id,
         playerName: champ.name,
         avatar: champ.avatar,
         badge: '🏆',
         reason: `Topped the board with ${champ.score} pts — bonus chai unlocked!`,
+        roast: 'Valid for 1 (one) guilt-free camera-off meeting in Q1 2027. Not redeemable for actual appraisal hikes.',
       });
       const tombolaStar = [...playersSorted].sort((a, b) => b.stats.tombolaWins - a.stats.tombolaWins)[0];
       if (tombolaStar.stats.tombolaWins > 0) {
         awards.push({
           title: 'Tambola Luck Royalty',
+          playerId: tombolaStar.id,
           playerName: tombolaStar.name,
           avatar: tombolaStar.avatar,
           badge: '🎱',
           reason: `${tombolaStar.stats.tombolaWins} verified Housie win${tombolaStar.stats.tombolaWins > 1 ? 's' : ''}!`,
+          roast: 'Officially accused of having a lucky auntie whispering numbers off-camera.',
         });
       }
       const comedian = [...playersSorted].sort((a, b) => b.stats.slideVotes - a.stats.slideVotes)[0];
       if (comedian.stats.slideVotes > 0) {
         awards.push({
           title: 'Certified Meme Lord of 2027',
+          playerId: comedian.id,
           playerName: comedian.name,
           avatar: comedian.avatar,
           badge: '😂',
           reason: `Collected ${comedian.stats.slideVotes} laugh votes in Slides Against Humanity!`,
+          roast: 'HR has been politely asked to look the other way until January 2nd.',
         });
       }
       const cinephile = [...playersSorted].sort((a, b) => b.stats.movieHits - a.stats.movieHits)[0];
       if (cinephile.stats.movieHits > 0) {
         awards.push({
           title: 'Human IMDb Award',
+          playerId: cinephile.id,
           playerName: cinephile.name,
           avatar: cinephile.avatar,
           badge: '🎬',
-          reason: `Cracked ${cinephile.stats.movieHits} movie silhouette${cinephile.stats.movieHits > 1 ? 's' : ''}!`,
+          reason: `Cracked ${cinephile.stats.movieHits} movie poster${cinephile.stats.movieHits > 1 ? 's' : ''}!`,
+          roast: 'Proof that all those late-night Netflix marathons were technically career development.',
+        });
+      }
+      const detective = [...playersSorted].sort((a, b) => b.stats.huntApproved - a.stats.huntApproved)[0];
+      if (detective.stats.huntApproved > 0) {
+        awards.push({
+          title: 'Secret Agent of WFH',
+          playerId: detective.id,
+          playerName: detective.name,
+          avatar: detective.avatar,
+          badge: '🕵️',
+          reason: `Cleared ${detective.stats.huntApproved} Treasure Hunt clue${detective.stats.huntApproved > 1 ? 's' : ''}!`,
+          roast: 'Unmatched ability to locate mysterious objects within a 5-foot radius of a laptop.',
+        });
+      }
+      const feudMax = Math.max(room.feudTeamAScore, room.feudTeamBScore);
+      if (feudMax > 0 && room.feudTeamAScore !== room.feudTeamBScore) {
+        const winningTeam = room.feudTeamAScore > room.feudTeamBScore ? 'Team Champagne' : 'Team Confetti';
+        awards.push({
+          title: 'Survey Says Champions',
+          playerName: winningTeam,
+          avatar: room.feudTeamAScore > room.feudTeamBScore ? '🥂' : '🎊',
+          badge: '🎯',
+          reason: `Won NYE Office Feud (${room.feudTeamAScore} – ${room.feudTeamBScore})!`,
+          roast: 'Now legally entitled to say "Good answer! Good answer!" in every Monday standup.',
         });
       }
       const hyped = [...playersSorted].sort((a, b) => b.stats.reactionsSent - a.stats.reactionsSent)[0];
       if (hyped.stats.reactionsSent > 0) {
         awards.push({
           title: 'Chief Hype Officer',
+          playerId: hyped.id,
           playerName: hyped.name,
           avatar: hyped.avatar,
           badge: '🎉',
           reason: `Launched ${hyped.stats.reactionsSent} emoji bursts during the call!`,
+          roast: 'Single-handedly kept the Wi-Fi warm and the sparkle cannon working overtime.',
         });
       }
     }

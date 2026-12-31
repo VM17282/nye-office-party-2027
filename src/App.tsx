@@ -552,6 +552,7 @@ export function App() {
         {roomState.activeGame === 'leaderboard' && (
           <LeaderboardView
             state={roomState}
+            myPlayerId={meId}
             isHost={showHostControls}
             onAdjustScore={(playerId, delta) => socket.emit('room:adjustScore', { playerId, delta })}
             onFireConfetti={() => socket.emit('confetti:fire')}

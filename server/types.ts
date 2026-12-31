@@ -212,5 +212,5 @@ export interface PublicRoomState {
     unlockedHints: string[];
     entries: HuntEntryPublic[];
   };
-  awards: { title: string; playerName: string; avatar: string; badge: string; reason: string }[];
+  awards: { title: string; playerId?: string; playerName: string; avatar: string; badge: string; reason: string; roast?: string }[];
 }
