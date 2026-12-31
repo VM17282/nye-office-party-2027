@@ -186,7 +186,7 @@ export function WarmupView({
             { id: 'feud' as GameId, title: 'NYE Office Feud', sub: 'Survey Says · Champagne vs Confetti' },
             { id: 'likely' as GameId, title: 'Who Is Most Likely To?', sub: 'Live Word Cloud' },
             { id: 'movies' as GameId, title: 'Cinema Quiz', sub: 'Vintage Screenprint Posters' },
-            { id: 'tombola' as GameId, title: 'Bye-Bye 2026 Tombola', sub: '1–90 Housie · Ink-Stamp Ticket' },
+            { id: 'tombola' as GameId, title: 'Bye-Bye 2026 Tambola', sub: '1–90 Housie · Ink-Stamp Ticket' },
             { id: 'hunt' as GameId, title: 'Resolution Raid', sub: 'Cam / Photo / Riddles' },
             { id: 'leaderboard' as GameId, title: '2027 Awards Finale', sub: 'Standings & Certificates' },
           ].map((item) => (

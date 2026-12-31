@@ -27,7 +27,7 @@ const TABS: { id: GameId; label: string }[] = [
   { id: 'feud', label: '🎯 Feud' },
   { id: 'likely', label: '☁️ Most Likely' },
   { id: 'movies', label: '🎬 Movies' },
-  { id: 'tombola', label: '🎱 Tombola' },
+  { id: 'tombola', label: '🎱 Tambola' },
   { id: 'hunt', label: '🔍 Hunt' },
   { id: 'leaderboard', label: '🏆 Awards' },
 ];
@@ -271,7 +271,7 @@ export function App() {
 
           <div className="p-6 sm:p-7 space-y-5">
             <p className="text-xs sm:text-sm text-[#d8cbb0] text-center">
-              Tombola, Slides Against Humanity, NYE Office Feud, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid — enter your name and room code to join!
+              Tambola, Slides Against Humanity, NYE Office Feud, Most Likely To, Vintage Cinema Quiz &amp; Resolution Raid — enter your name and room code to join!
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -48,7 +48,7 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
           {ended ? '🏁 Round Complete' : 'Live Prize Board'}
         </div>
         <h3 className="font-display text-xl font-bold text-[#1a2226]">
-          {ended ? 'Final Tombola Scores' : 'Winning Metrics'}
+          {ended ? 'Final Tambola Scores' : 'Winning Metrics'}
         </h3>
       </div>
 
@@ -116,7 +116,7 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
               The Midnight Club · Housie 1–90
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#fff5dc]">
-              “Bye-Bye 2026” Tombola
+              “Bye-Bye 2026” Tambola
             </h2>
           </div>
           <div className="flex items-center gap-3 text-xs text-[#e8dcc0]">
@@ -141,7 +141,7 @@ export function TombolaView({ state, isHost, onDraw, onAuto, onReset, onDaub, on
               Full House: {houseWinner.winnerName} (+{houseWinner.points} pts)!
             </div>
             <div className="text-xs text-[#fde68a]">
-              Finished in {state.tombola.calledNumbers.length} calls · Check the Final Tombola Scores on the side.
+              Finished in {state.tombola.calledNumbers.length} calls · Check the Final Tambola Scores on the side.
             </div>
           </div>
         )}

@@ -511,7 +511,7 @@ export class RoomStore {
       room.tombolaLastEvent = `🏆 FULL HOUSE won by ${player.name} (+${cfg.points} pts)! Round complete — see final scores on the side!`;
       return {
         ok: true,
-        message: `🏆 FULL HOUSE! ${player.name} wins (+${cfg.points} pts)! Tombola round ended!`,
+        message: `🏆 FULL HOUSE! ${player.name} wins (+${cfg.points} pts)! Tambola round ended!`,
       };
     }
     room.tombolaLastEvent = `🎉 ${player.name} won ${cfg.label} (+${cfg.points} pts)!`;
@@ -934,7 +934,7 @@ export class RoomStore {
       const tombolaStar = [...playersSorted].sort((a, b) => b.stats.tombolaWins - a.stats.tombolaWins)[0];
       if (tombolaStar.stats.tombolaWins > 0) {
         awards.push({
-          title: 'Tombola Luck Royalty',
+          title: 'Tambola Luck Royalty',
           playerName: tombolaStar.name,
           avatar: tombolaStar.avatar,
           badge: '🎱',
