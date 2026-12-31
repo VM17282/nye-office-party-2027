@@ -83,7 +83,11 @@ export interface MoviePuzzle {
     | 'ddlj'
     | 'hangover'
     | 'home_alone'
-    | 'queen';
+    | 'queen'
+    | 'inception'
+    | 'wolf'
+    | 'inside_out'
+    | 'jurassic';
   answer: string;
   aliases: string[];
   funFact: string;

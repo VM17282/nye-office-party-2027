@@ -89,12 +89,13 @@ async function run() {
   p2.emit('likely:submit', 'rohan');
   await waitFor((s) => s.likely.cloud.length === 1 && s.likely.cloud[0].count === 2, () => hostState, 'word cloud merged case-insensitively');
 
-  // 6. Movie Quiz anti-spoiler + fuzzy matching
+  // 6. Movie Quiz anti-spoiler + fuzzy matching (12 movies: 6 Hollywood + 6 Indian)
   host.emit('room:setGame', 'movies');
   await waitFor((s) => s.activeGame === 'movies' && Boolean(s.hostAnswer || s.movies?.hostAnswer), () => hostState, 'host sees movie answer');
+  if (hostState.movies.total !== 12) throw new Error(`Expected 12 movies, got ${hostState.movies.total}`);
   if (p1State.movies.hostAnswer) throw new Error('Anti-spoiler violation: player saw hostAnswer!');
-  const mres = await emitAck(p1, 'movies:guess', 'yjhd');
-  if (!mres.correct) throw new Error('Movie fuzzy alias match failed for yjhd');
+  const mres = await emitAck(p1, 'movies:guess', 'inception');
+  if (!mres.correct) throw new Error('Movie match failed for inception');
 
   // 7. Hunt auto-verified riddle
   host.emit('room:setGame', 'hunt');

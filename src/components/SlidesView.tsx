@@ -114,7 +114,7 @@ export function SlidesView({ state, isHost, onSubmit, onPhase, onVote, onMove }:
           <div className="text-xs uppercase tracking-[0.18em] font-semibold text-[#e7c275]">
             {slides.phase === 'vote' ? 'Tap Your Favorite Card (No Self-Votes):' : slides.phase === 'reveal' ? `Final Votes (${cur.multiplier * 50} pts/vote):` : 'Private Host Preview:'}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[460px] overflow-y-auto pr-1">
             {slides.submissions.map((sub) => {
               const selected = slides.myVotedId === sub.id;
               return (
